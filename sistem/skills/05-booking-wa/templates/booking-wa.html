@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Template Booking WA — ganti CONFIG + token DNA</title>
+<style>
+  /* Ganti token ini dengan DNA situs. Mekanismenya jangan diubah. */
+  :root{
+    --bg:#14100e; --surface:#1e1815; --ink:#f3e7d3; --muted:#b8a58e;
+    --accent:#e8a33d; --on-accent:#14100e; --line:#3a2f28; --radius:14px;
+    --font:system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font)}
+  .booking{max-width:1080px;margin:0 auto;padding:48px 20px 120px}
+  .booking h2{font-size:clamp(28px,4vw,44px);margin:0 0 8px}
+  .booking .sub{color:var(--muted);margin:0 0 32px}
+  .grid{display:grid;grid-template-columns:1fr 340px;gap:28px;align-items:start}
+  @media(max-width:760px){.grid{grid-template-columns:1fr}}
+  .step{margin:0 0 28px;border:0;padding:0}
+  .step legend{font-weight:700;margin-bottom:12px;padding:0}
+  .step.missing legend{color:var(--accent)}
+  .choices{display:flex;flex-wrap:wrap;gap:10px}
+  .choice{min-height:44px;padding:10px 16px;border:1px solid var(--line);
+    border-radius:var(--radius);background:var(--surface);color:var(--ink);
+    font:inherit;cursor:pointer;text-align:left}
+  .choice small{display:block;color:var(--muted)}
+  .choice[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);
+    border-color:var(--accent);font-weight:700}
+  .choice[aria-pressed="true"] small{color:var(--on-accent)}
+  .choice:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  input[type="text"]{width:100%;min-height:44px;padding:10px 14px;font:inherit;
+    border:1px solid var(--line);border-radius:var(--radius);
+    background:var(--surface);color:var(--ink)}
+  .summary{position:sticky;top:20px;background:var(--surface);
+    border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+  .summary h3{margin:0 0 14px}
+  .summary dl{margin:0;display:grid;gap:8px}
+  .summary .row{display:flex;justify-content:space-between;gap:16px}
+  .summary dt{color:var(--muted)} .summary dd{margin:0;text-align:right}
+  .summary .total{border-top:1px solid var(--line);padding-top:12px;
+    font-size:20px;font-weight:800}
+  .send{display:block;margin-top:18px;padding:14px;text-align:center;
+    background:var(--accent);color:var(--on-accent);font-weight:800;
+    border-radius:var(--radius);text-decoration:none}
+  .note{color:var(--muted);font-size:13px;margin-top:10px}
+</style>
+</head>
+<body>
+<section class="booking" id="booking">
+  <h2>Booking</h2>
+  <p class="sub">Pilih layanan, barber, dan jam. Harga di depan, tanpa antre.</p>
+  <div class="grid">
+    <div>
+      <fieldset class="step" id="step-service"><legend>1. Layanan</legend>
+        <div class="choices" data-group="service"></div></fieldset>
+      <fieldset class="step" id="step-staff"><legend>2. Barber</legend>
+        <div class="choices" data-group="staff"></div></fieldset>
+      <fieldset class="step" id="step-time"><legend>3. Jam</legend>
+        <div class="choices" data-group="time"></div></fieldset>
+      <fieldset class="step" id="step-name"><legend>4. Nama</legend>
+        <input type="text" id="bk-name" autocomplete="name" placeholder="Nama kamu"></fieldset>
+    </div>
+    <aside class="summary" aria-live="polite">
+      <h3>Ringkasan</h3>
+      <dl>
+        <div class="row"><dt>Layanan</dt><dd id="sum-service">—</dd></div>
+        <div class="row"><dt>Barber</dt><dd id="sum-staff">—</dd></div>
+        <div class="row"><dt>Jam</dt><dd id="sum-time">—</dd></div>
+        <div class="row"><dt>Nama</dt><dd id="sum-name">—</dd></div>
+        <div class="row total"><dt>Total</dt><dd id="sum-total">Rp0</dd></div>
+      </dl>
+      <a class="send" id="bk-send" href="#" target="_blank" rel="noopener">Kirim permintaan booking via WA</a>
+      <p class="note">Ini permintaan booking, bukan slot terkunci. Kami konfirmasi lewat WA.</p>
+    </aside>
+  </div>
+</section>
+<script>
+const CONFIG = {
+  business: "Arunika Barbershop",          // dari brief
+  waNumber: "6281246027946",               // format 62…, dari brief
+  services: [                              // harga nyata dari brief, di depan
+    { id:"premium", name:"Premium Cut", price:85000 },
+    { id:"regular", name:"Regular Cut", price:60000 },
+    { id:"shave",   name:"Shave & Towel", price:45000 },
+  ],
+  staff: ["Bimo","Raka","Siapa saja"],
+  times: ["10.00","11.00","13.00","15.00","17.00","19.00"], // dari jam buka nyata
+};
+const state = { service:null, staff:null, time:null, name:"" };
+const rp = n => "Rp" + n.toLocaleString("id-ID");
+
+function renderChoices(group, items, label, sub){
+  const box = document.querySelector(`[data-group="${group}"]`);
+  items.forEach(item => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "choice"; b.setAttribute("aria-pressed","false");
+    b.innerHTML = label(item) + (sub ? `<small>${sub(item)}</small>` : "");
+    b.onclick = () => {
+      state[group] = item;
+      box.querySelectorAll(".choice").forEach(c => c.setAttribute("aria-pressed","false"));
+      b.setAttribute("aria-pressed","true");
+      document.getElementById("step-"+group).classList.remove("missing");
+      update();
+    };
+    box.appendChild(b);
+  });
+}
+renderChoices("service", CONFIG.services, s => s.name, s => rp(s.price));
+renderChoices("staff", CONFIG.staff, s => s);
+renderChoices("time", CONFIG.times, t => t);
+document.getElementById("bk-name").addEventListener("input", e => {
+  state.name = e.target.value.trim();
+  document.getElementById("step-name").classList.remove("missing");
+  update();
+});
+
+// Kartu layanan di halaman lain: <button data-book-service="premium">
+document.querySelectorAll("[data-book-service]").forEach(el => {
+  el.addEventListener("click", () => {
+    const idx = CONFIG.services.findIndex(s => s.id === el.dataset.bookService);
+    if (idx >= 0) document.querySelectorAll('[data-group="service"] .choice')[idx].click();
+    document.getElementById("booking").scrollIntoView({ behavior:"smooth" });
+  });
+});
+
+function update(){
+  document.getElementById("sum-service").textContent = state.service?.name ?? "—";
+  document.getElementById("sum-staff").textContent = state.staff ?? "—";
+  document.getElementById("sum-time").textContent = state.time ?? "—";
+  document.getElementById("sum-name").textContent = state.name || "—";
+  document.getElementById("sum-total").textContent = rp(state.service?.price ?? 0);
+}
+document.getElementById("bk-send").addEventListener("click", e => {
+  const missing = ["service","staff","time"].find(g => !state[g])
+               || (!state.name ? "name" : null);
+  if (missing) {
+    e.preventDefault();
+    const step = document.getElementById("step-"+missing);
+    step.classList.add("missing");
+    step.scrollIntoView({ behavior:"smooth", block:"center" });
+    return;
+  }
+  const msg = [
+    `Halo ${CONFIG.business}, saya ${state.name} mau booking:`,
+    `• Layanan: ${state.service.name} (${rp(state.service.price)})`,
+    `• Barber: ${state.staff}`,
+    `• Jam: ${state.time}`,
+    `Total: ${rp(state.service.price)}`,
+    `Ditunggu konfirmasinya, terima kasih.`,
+  ].join("\n");
+  e.currentTarget.href =
+    `https://wa.me/${CONFIG.waNumber}?text=${encodeURIComponent(msg)}`;
+});
+update();
+</script>
+</body>
+</html>
